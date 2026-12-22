@@ -8,14 +8,23 @@
 import * as React from 'react';
 
 import { useState } from 'react';
-import { Order, GraphQLClient } from '@propeller-commerce/propeller-sdk-v2';
+import { Order, GraphQLClient, Contact, Customer } from '@propeller-commerce/propeller-sdk-v2';
 import { useOrders } from '../composables/react/useOrders';
 import { useInfraProps } from '../composables/react/useInfraProps';
-import { getLabel } from '@propeller-commerce/propeller-v2-core-ui';
+import { getLabel, isOverAuthorizationLimit } from '@propeller-commerce/propeller-v2-core-ui';
 
 export interface QuoteActionsProps {
   /** GraphQL client for the Propeller SDK */
   graphqlClient?: GraphQLClient;
+
+  /** The signed-in user; a purchaser above their authorization limit cannot accept. Resolved from PropellerProvider when omitted. */
+  user?: Contact | Customer | null;
+
+  /**
+   * @deprecated Not used: a quote without a company is measured against the user's default company,
+   * as the server checks it.
+   */
+  companyId?: number;
 
   /** The quotation for which the actions will take place */
   quote: Order;
@@ -66,7 +75,21 @@ function QuoteActions(rawProps: QuoteActionsProps) {
     return validUntilDate.getTime() < Date.now();
   }
 
+  // Over-limit purchaser: the quote total incl. VAT against their limit for the quote's company, as the
+  // server checks it: a quote without a company counts for the default company, one without a total is over.
+  function isOverLimit(): boolean {
+    const quote = props.quote as unknown as { companyId?: number; total?: { net?: number } } | undefined;
+    if (!quote) return false;
+    const user = props.user ?? null;
+    const companyId = quote.companyId ?? (user && 'company' in user ? user.company?.companyId : undefined);
+    // The incl.-VAT total under both names, so any core-ui version compares incl. VAT.
+    const net = typeof quote.total?.net === 'number' ? quote.total.net : Infinity;
+    const measured = { total: { totalNet: net, totalGross: net } };
+    return isOverAuthorizationLimit(user, companyId, measured);
+  }
+
   function isAcceptDisabled(): boolean {
+    if (isOverLimit()) return true;
     if (showTermsAndConditions() && !termsAccepted) return true;
     if (loading) return true;
     return false;
@@ -107,6 +130,14 @@ function QuoteActions(rawProps: QuoteActionsProps) {
       {isExpired() ? (
         <div className="propeller-quote-actions__expired text-sm text-muted-foreground bg-surface-hover/50 border border-border rounded-container p-3">
           {getLabel(props.labels, 'expiredMessage', 'This quote has expired.')}
+        </div>
+      ) : isOverLimit() ? (
+        <div className="propeller-quote-actions__over-limit text-sm text-muted-foreground bg-surface-hover/50 border border-border rounded-container p-3">
+          {getLabel(
+            props.labels,
+            'overLimitMessage',
+            'Your authorization limit is too low to place this quote as an order. Please contact us.'
+          )}
         </div>
       ) : (
         <>

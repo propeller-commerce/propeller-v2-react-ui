@@ -29,6 +29,7 @@ import { useInfraProps } from '../composables/react/useInfraProps';
 import { useQuickOrder, type QuickOrderMatch } from '../composables/react/useQuickOrder';
 import { PropellerImg } from './PropellerImg';
 import { useImgComponent } from '../context/PropellerContext';
+import { useUserPending } from '../composables/react/useUserPending';
 
 // ── Row model ──────────────────────────────────────────────────────────────────
 
@@ -91,6 +92,8 @@ export interface QuickOrderUploadLine {
 export interface QuickOrderProps {
   /** The authenticated user. Resolved from PropellerProvider when omitted. */
   user?: Contact | Customer | null;
+  /** True when a session exists, even before `user` has loaded. Resolved from PropellerProvider when omitted. */
+  isAuthenticated?: boolean;
   /** GraphQL client. Resolved from PropellerProvider when omitted. */
   graphqlClient?: GraphQLClient;
   /** Active company id — scopes cart + pricing for B2B users. */
@@ -216,6 +219,8 @@ function QuickOrderInner(props: QuickOrderProps) {
 
   const Img = useImgComponent();
   const user = (props.user ?? null) as AnyUser;
+  // Signed in but the user hasn't loaded: submitting now would fill an anonymous cart.
+  const userPending = useUserPending(props.isAuthenticated, props.user);
   const graphqlClient = props.graphqlClient!;
   // Price formatter — a consumer-supplied `formatPrice` wins (it owns its own
   // symbol); otherwise the shared helper renders the symbol via `symbol:
@@ -410,6 +415,7 @@ function QuickOrderInner(props: QuickOrderProps) {
 
   // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = useCallback(async () => {
+    if (userPending) return;
     const lines = rows
       .filter((r) => r.productId)
       .map((r) => ({ productId: r.productId!, quantity: r.quantity, clusterId: r.clusterId, code: r.code }));
@@ -426,7 +432,7 @@ function QuickOrderInner(props: QuickOrderProps) {
     } else {
       setNotice(res.error ?? 'Failed to add items to cart');
     }
-  }, [rows, submit, initialRows, L]);
+  }, [rows, submit, initialRows, L, userPending]);
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -613,7 +619,8 @@ function QuickOrderInner(props: QuickOrderProps) {
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={submitting || resolvedCount === 0}
+              disabled={submitting || resolvedCount === 0 || userPending}
+              aria-busy={userPending || undefined}
               className="bg-primary text-primary-foreground px-6 py-2.5 rounded font-medium hover:bg-primary/90 transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? L('adding', 'Adding…') : L('addToCart', 'Add to cart')}

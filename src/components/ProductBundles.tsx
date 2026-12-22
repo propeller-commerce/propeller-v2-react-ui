@@ -16,6 +16,7 @@ import { formatPrice as formatPriceHelper } from '@propeller-commerce/propeller-
 import { cn } from '../composables/shared/utils/cn';
 import { PropellerImg } from './PropellerImg';
 import { useImgComponent } from '../context/PropellerContext';
+import { useUserPending } from '../composables/react/useUserPending';
 
 export interface ProductBundlesProps {
   // === Core ===
@@ -207,6 +208,8 @@ function ProductBundles(rawProps: ProductBundlesProps) {
   const layout = (props.layout as string) || 'horizontal';
   // The shared rule: semi-closed and closed portals hide prices from guests.
   const hidePrices = isContentHidden(props.portalMode, props.user, props.isAuthenticated);
+  // Signed in, user not loaded, no cart yet: adding now would start an anonymous cart.
+  const userPending = useUserPending(props.isAuthenticated, props.user) && !(props.cartId || composableCartId);
 
   function hasDiscount(bundle: Bundle): boolean {
     const current = getBundlePrice(bundle, includeTax);
@@ -233,7 +236,7 @@ function ProductBundles(rawProps: ProductBundlesProps) {
   }
 
   async function handleAddToCart(bundle: Bundle): Promise<void> {
-    if (addingBundleId) return;
+    if (addingBundleId || userPending) return;
     setAddingBundleId(bundle.id);
     try {
       if (props.onAddBundleToCart) {
@@ -416,7 +419,8 @@ function ProductBundles(rawProps: ProductBundlesProps) {
                         <button
                           className="propeller-product-bundles__submit w-full px-6 py-3 bg-primary text-primary-foreground rounded-container font-semibold hover:bg-primary/90 transition disabled:opacity-50 disabled:cursor-not-allowed text-base"
                           onClick={() => handleAddToCart(bundle)}
-                          disabled={addingBundleId === bundle.id}
+                          disabled={addingBundleId === bundle.id || userPending}
+                          aria-busy={userPending || undefined}
                           data-loading={addingBundleId === bundle.id ? 'true' : 'false'}
                         >
                           {addingBundleId === bundle.id

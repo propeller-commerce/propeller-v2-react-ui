@@ -110,7 +110,7 @@ function ForgotPassword(rawProps: ForgotPasswordProps) {
         </div>
       ) : null}
       {!submitted ? (
-        <form className="propeller-forgot-password__form space-y-4" onSubmit={(e) => handleSubmit(e)}>
+        <form method="post" className="propeller-forgot-password__form space-y-4" onSubmit={(e) => handleSubmit(e)}>
           <div className="propeller-forgot-password__field space-y-2">
             <label htmlFor="forgot-password-email" className="propeller-forgot-password__label text-sm font-medium leading-none">
               {emailLabel()}

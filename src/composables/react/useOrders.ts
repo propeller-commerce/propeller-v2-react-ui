@@ -2,9 +2,9 @@
  * useOrders (React) — Order list, search, PDF download and reorder flow.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { createServices } from '@propeller-commerce/propeller-v2-core-ui';
-import { OrderItemClass, OrderSearchFields, OrderType, YesNo } from '@propeller-commerce/propeller-sdk-v2';
+import { OrderItemClass, OrderSearchFields, OrderType, SortOrder, YesNo } from '@propeller-commerce/propeller-sdk-v2';
 import type {
   GraphQLClient,
   Order,
@@ -98,9 +98,11 @@ export interface UseOrdersReturn {
   totalItems: number;
   /** Page size. */
   itemsPerPage: number;
-  /** Fetches a page of orders using the current search form. */
-  fetchOrders: (page?: number) => Promise<void>;
-  /** Navigates to a page. */
+  /** Fetches a page of orders, with `form` or else the current search form; that form becomes the applied one. */
+  fetchOrders: (page?: number, form?: OrderSearchForm) => Promise<void>;
+  /** Sets and applies `form`, showing page 1 of its results. */
+  applySearch: (form: OrderSearchForm) => void;
+  /** Navigates to a page, keeping the applied search form. */
   goToPage: (page: number) => void;
   /** Clears the search form and refetches page 1. */
   resetSearch: () => void;
@@ -162,12 +164,18 @@ export function useOrders(options: UseOrdersOptions): UseOrdersReturn {
     options.initialSearchForm ?? {},
   );
   const pagination = usePagination(options.itemsPerPage ?? 10);
+  // Paging and refetches use the last searched form, not unsearched edits.
+  const appliedForm = useRef<OrderSearchForm>(options.initialSearchForm ?? {});
+  // Only the latest fetch may write: a slower, older response must not overwrite a newer one.
+  const latestFetch = useRef(0);
 
   // ── Fetch orders ──────────────────────────────────────────────────────────
 
   const fetchOrders = useCallback(
-    async (page = 1): Promise<void> => {
+    async (page = 1, form: OrderSearchForm = searchForm): Promise<void> => {
       if (!user) return;
+      appliedForm.current = form;
+      const seq = ++latestFetch.current;
       setLoading(true);
       setError(null);
       try {
@@ -181,37 +189,49 @@ export function useOrders(options: UseOrdersOptions): UseOrdersReturn {
           ...(resolvedCompanyId && { companyIds: [resolvedCompanyId] }),
           page,
           offset: pagination.itemsPerPage,
-          term: searchForm.term || '',
+          term: form.term || '',
           termFields,
-          ...(searchForm.createdAt && { createdAt: searchForm.createdAt }),
-          ...(searchForm.lastModifiedAt && { lastModifiedAt: searchForm.lastModifiedAt }),
-          ...(searchForm.price && { price: searchForm.price }),
-          ...(searchForm.sortInput && { sortInputs: [searchForm.sortInput as OrderSortInput] }),
-          ...(searchForm.type && { type: [searchForm.type] }),
+          ...(form.createdAt && { createdAt: form.createdAt }),
+          ...(form.lastModifiedAt && { lastModifiedAt: form.lastModifiedAt }),
+          ...(form.price && { price: form.price }),
+          // The API needs both: no field means no sort, no direction means newest/highest first.
+          ...(form.sortInput?.field && {
+            sortInputs: [{ field: form.sortInput.field, order: form.sortInput.order || SortOrder.DESC } as OrderSortInput],
+          }),
+          ...(form.type && { type: [form.type] }),
           ...(options.channelIds?.length && { channelIds: options.channelIds }),
         };
 
         const response = await service.getOrders(searchArgs);
+        if (seq !== latestFetch.current) return;
         setOrders(response.items || []);
         pagination.setFromResponse(response);
       } catch (e: unknown) {
+        if (seq !== latestFetch.current) return;
         setError(e instanceof Error ? e.message : 'Failed to fetch orders');
         setOrders([]);
       } finally {
-        setLoading(false);
+        if (seq === latestFetch.current) setLoading(false);
       }
     },
     [graphqlClient, user, companyId, orderStatuses, searchForm, pagination.itemsPerPage]
   );
 
   useEffect(() => {
-    if (user) fetchOrders(pagination.currentPage);
+    if (user) fetchOrders(pagination.currentPage, appliedForm.current);
   }, [user, companyId, pagination.currentPage]);
 
-  const resetSearch = useCallback(() => {
-    setSearchForm({});
-    fetchOrders(1);
-  }, [fetchOrders]);
+  function applySearch(form: OrderSearchForm): void {
+    setSearchForm(form);
+    appliedForm.current = form;
+    // Off page 1 the page change does the fetch.
+    if (pagination.currentPage !== 1) pagination.goToPage(1);
+    else fetchOrders(1, form);
+  }
+
+  function resetSearch(): void {
+    applySearch({});
+  }
 
   // ── PDF download ──────────────────────────────────────────────────────────
 
@@ -434,6 +454,7 @@ export function useOrders(options: UseOrdersOptions): UseOrdersReturn {
     totalItems: pagination.totalItems,
     itemsPerPage: pagination.itemsPerPage,
     fetchOrders,
+    applySearch,
     goToPage: pagination.goToPage,
     resetSearch,
     downloadPdf,

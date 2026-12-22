@@ -10,6 +10,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { Cart, CartAddress, Contact, Customer, GraphQLClient } from '@propeller-commerce/propeller-sdk-v2';
 import { getLabel, isOverAuthorizationLimit } from '@propeller-commerce/propeller-v2-core-ui';
+import { inclVatCart } from '../composables/shared/utils/inclVatCart';
 import { useInfraProps } from '../composables/react/useInfraProps';
 import { getCountryName as _getCountryName } from '@propeller-commerce/propeller-v2-core-ui';
 
@@ -82,7 +83,7 @@ function CartOverview(rawProps: CartOverviewProps) {
   const showPurchaseButton = props.showPurchaseButton !== false;
   // Same predicate CartSummary and the cart sidebar use, against props.cart —
   // so the checkout page cannot contradict what the cart already said.
-  const overLimit = isOverAuthorizationLimit(props.user, props.companyId, props.cart);
+  const overLimit = isOverAuthorizationLimit(props.user, props.companyId, inclVatCart(props.cart));
   const invoiceAddress: CartAddress | undefined = props.cart?.invoiceAddress;
   const deliveryAddress: CartAddress | undefined = props.cart?.deliveryAddress;
   const getCountryName = (code: string) => _getCountryName(code, props.countries);

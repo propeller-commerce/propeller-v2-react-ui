@@ -12,6 +12,7 @@ import { Cart, CartMainItem, Contact, Customer, GraphQLClient } from '@propeller
 import { useCart } from '../composables/react/useCart';
 import { useInfraProps } from '../composables/react/useInfraProps';
 import { getLabel, localeForLanguage, isOverAuthorizationLimit, findPurchaserPac } from '@propeller-commerce/propeller-v2-core-ui';
+import { inclVatCart } from '../composables/shared/utils/inclVatCart';
 import { formatPrice } from '@propeller-commerce/propeller-v2-core-ui';
 import DefaultCartBonusItemsImpl from './CartBonusItems';
 import CartItem from './CartItem';
@@ -212,7 +213,7 @@ function CartIconAndSidebar(rawProps: CartIconAndSidebarProps) {
   // Purchase-authorization gate — same predicate the cart page uses, so the
   // header sidebar and CartSummary cannot disagree.
   const purchaserPAC = findPurchaserPac(props.user, props.companyId);
-  const overLimit = isOverAuthorizationLimit(props.user, props.companyId, props.cart);
+  const overLimit = isOverAuthorizationLimit(props.user, props.companyId, inclVatCart(props.cart));
 
   const showCheckoutButton =
     props.cartCheckoutButton === false
@@ -431,6 +432,7 @@ function CartIconAndSidebar(rawProps: CartIconAndSidebarProps) {
                           <div>
                             <CartItem.Title className="propeller-cart-icon__item-name text-sm font-medium hover:text-primary line-clamp-2" />
                             <CartItem.Sku className="text-xs text-foreground-subtle mt-0.5" />
+                            <CartItem.Promotion />
                             <CartItem.BundleItems className="mt-1 border-l-2 border-secondary/10 pl-2 space-y-1" />
                             <CartItem.ChildItems className="mt-1 border-l-2 border-border-subtle pl-2 space-y-1" />
                             <CartItem.Surcharges className="mt-1 text-xs text-foreground-subtle" />

@@ -255,6 +255,7 @@ the card renders the compound subtree instead of its monolithic layout.
 - `CartItem.Image` — line-item image
 - `CartItem.Title` — line-item title
 - `CartItem.Sku` — SKU line
+- `CartItem.Promotion` — the line's promotion: badge, name, discount per piece (null without one)
 - `CartItem.Surcharges` — surcharges list
 - `CartItem.Stock` — stock indicator
 - `CartItem.BundleItems` — child items of a bundle line

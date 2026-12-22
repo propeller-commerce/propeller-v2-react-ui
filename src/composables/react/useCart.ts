@@ -4,6 +4,7 @@
 
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createServices, ok, err, isCheckoutAllowed, type AnyUser, type Result } from '@propeller-commerce/propeller-v2-core-ui';
+import { inclVatCart } from '../shared/utils/inclVatCart';
 import { CrossupsellType } from '@propeller-commerce/propeller-sdk-v2';
 import type { GraphQLClient, Cart, CartMainItem, Product, Cluster, Contact, Customer, MediaImageProductSearchInput, TransformationsInput, Crossupsell, CrossupsellsQueryVariables, CrossupsellSearchInput, CartProcessResponse } from '@propeller-commerce/propeller-sdk-v2';
 import { initCart, isCartNotFound, type CartInitConfig } from '../shared/utils/cartInit';
@@ -245,7 +246,7 @@ export function useCart(options: UseCartOptions): UseCartReturn {
   // hold it rather than open it.
   const checkoutAllowed = useMemo<boolean>(() => {
     if (cartId && !cart) return false;
-    return isCheckoutAllowed(user, resolvedCompanyId, cart);
+    return isCheckoutAllowed(user, resolvedCompanyId, inclVatCart(cart));
   }, [user, resolvedCompanyId, cart, cartId]);
 
   function getMinQuantity(product: Product | null | undefined): number { const min = product?.minimumQuantity; return min && min > 0 ? min : 1; }

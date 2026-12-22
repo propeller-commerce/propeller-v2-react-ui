@@ -410,7 +410,7 @@ Catalog & product:
 `ProductGrid`, `ProductCard`, `ClusterCard`, `ProductInfo`,
 `ProductPrice`, `ProductBulkPrices`, `ProductGallery`, `ProductVideos`,
 `ProductDownloads`, `ProductSpecifications`, `ProductDescription`,
-`ProductShortDescription`, `ProductTabs`, `ProductSlider`, `ProductBundles`,
+`ProductShortDescription`, `ProductTabs`, `ProductSlider`, `RecentlyViewed`, `ProductBundles`,
 `ItemStock`, `PriceToggle`, `DeliveryDate`.
 
 Clusters / configurators:
@@ -427,7 +427,7 @@ Cart & checkout:
 
 Orders:
 `OrderList`, `OrderActions`, `OrderItemCard`, `OrderSummary`,
-`OrderTotals`, `OrderShipments`, `QuoteActions`.
+`OrderTotals`, `OrderShipments`, `OrderAttachments`, `QuoteActions`.
 
 Account, auth & B2B:
 `LoginForm`, `RegisterForm`, `ForgotPassword`, `UserDetails`,

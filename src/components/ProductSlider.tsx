@@ -72,6 +72,9 @@ export interface ProductSliderProps {
   /** Authenticated user for cart operations */
   user?: Contact | Customer | null;
 
+  /** True when a session exists, even before `user` has loaded. Resolved from PropellerProvider when omitted. */
+  isAuthenticated?: boolean;
+
   /**
    * Active company ID from the company switcher.
    * Overrides the user's default company for price calculation in cross-upsell fetches  * and is forwarded to each embedded ProductCard / AddToCart.  * Triggers a re-fetch when changed.  */ companyId?: number;
@@ -441,6 +444,7 @@ function ProductSlider(rawProps: ProductSliderProps) {
                     {isCluster(item) ? (
                       <ClusterCardImpl
                         cluster={item as Cluster}
+                        isAuthenticated={props.isAuthenticated}
                         labels={props.clusterCardLabels}
                         stockLabels={props.stockLabels}
                       />
@@ -448,6 +452,7 @@ function ProductSlider(rawProps: ProductSliderProps) {
                       <ProductCardImpl
                         product={item as Product}
                         allowAddToCart={showAddToCart()}
+                        isAuthenticated={props.isAuthenticated}
                         labels={props.productCardLabels}
                         stockLabels={props.stockLabels}
                         priceLabels={props.priceLabels}

@@ -9,7 +9,7 @@ import * as React from 'react';
 
 import { useState } from 'react';
 import { Cart, Contact, Customer, Gender, GraphQLClient } from '@propeller-commerce/propeller-sdk-v2';
-import { useAuth } from '../composables/react/useAuth';
+import { useAuth, type RegisterSubmitHandler } from '../composables/react/useAuth';
 import { useInfraProps } from '../composables/react/useInfraProps';
 
 export interface RegisterFormProps {
@@ -88,6 +88,13 @@ export interface RegisterFormProps {
    * - personalDetailsTitle, passwordTitle
    */
   labels?: Record<string, string>;
+
+  /**
+   * Registers through the app instead of from the browser (e.g. a server route). Resolves to the
+   * signed-in user, or `null` when the account is not signed in; throws on failure.
+   * `afterRegistration` then gets that user and no tokens.
+   */
+  onRegisterSubmit?: RegisterSubmitHandler;
 
   /** Callback before the registration process starts */
   beforeRegistration?: () => void;
@@ -175,6 +182,7 @@ function RegisterForm(rawProps: RegisterFormProps) {
   const { loading, registerContact, registerCustomer } = useAuth({
     graphqlClient: props.graphqlClient!,
     language: props.preferredLanguage || 'NL',
+    onRegisterSubmit: props.onRegisterSubmit,
   });
 
   // Flags / labels resolved once per render (previously each was a one-line
@@ -330,7 +338,7 @@ function RegisterForm(rawProps: RegisterFormProps) {
         </div>
       ) : null}
       {!submitted ? (
-        <form className="space-y-6" onSubmit={(e) => handleSubmit(e)}>
+        <form method="post" className="space-y-6" onSubmit={(e) => handleSubmit(e)}>
           <div className="space-y-4">
             <h3 className="text-lg font-semibold border-b pb-2">{personalDetailsTitle}</h3>
             {showUserTypeSelector ? (

@@ -56,6 +56,17 @@ export interface PurchaseAuthorizationConfiguratorProps {
   /** Fires after a PAC is deleted. If not provided, refreshes contacts list. */
   afterPurchaseAuthorizationDelete?: (deleted: boolean) => void;
 
+  /**
+   * Shows "Create login" on rows of contacts without a login, and runs this on click. No
+   * default call: the backend allows it only under an elevated key, so the app does it
+   * server-side after checking the caller manages the company. Reject to show an error;
+   * resolve to `{ mailSent: false }` when the set-password mail didn't go out (`loginCreatedNoMail`).
+   */
+  onContactLoginCreate?: (contact: Contact) => Promise<unknown> | void;
+
+  /** Shows "Remove login" (with a confirmation) on other contacts' rows. Same contract as `onContactLoginCreate`. */
+  onContactLoginDelete?: (contact: Contact) => Promise<unknown> | void;
+
   /** Labels for the component */
   labels?: Record<string, string>;
 
@@ -83,6 +94,8 @@ function PurchaseAuthorizationConfigurator(rawProps: PurchaseAuthorizationConfig
     handleRoleChange, handleLimitChange, handleCreate, handleSave, handleDelete,
     handlePageChange, openAddContactModal, closeAddContactModal, setAddContactForm,
     handleAddContactSubmit,
+    hasLogin, loginConfirmId, setLoginConfirmId, loginNotice,
+    handleContactLoginCreate, handleContactLoginDelete,
   } = usePurchaseAuthorizationConfigurator({
     graphqlClient: props.graphqlClient!,
     user: props.user ?? null,
@@ -96,9 +109,18 @@ function PurchaseAuthorizationConfigurator(rawProps: PurchaseAuthorizationConfig
     afterPurchaseAuthorizationUpdate: props.afterPurchaseAuthorizationUpdate,
     onPurchaseAuthorizationDelete: props.onPurchaseAuthorizationDelete,
     afterPurchaseAuthorizationDelete: props.afterPurchaseAuthorizationDelete,
+    onContactLoginCreate: props.onContactLoginCreate,
+    onContactLoginDelete: props.onContactLoginDelete,
   });
 
-  
+  const loginNoticeText = loginNotice
+    ? getLabel(props.labels, loginNotice.key, {
+        loginCreated: 'Login created. The contact gets an email to set a password.',
+        loginCreatedNoMail: 'Login created, but the email to set a password could not be sent. The contact can use "Forgot password".',
+        loginRemoved: 'Login removed.',
+        loginActionFailed: 'That did not work. Please try again.',
+      }[loginNotice.key])
+    : '';
 
   return (
     <div className={cn(`propeller-purchase-authorization-configurator ${props.className || ''}`)}>
@@ -119,6 +141,17 @@ function PurchaseAuthorizationConfigurator(rawProps: PurchaseAuthorizationConfig
                 </button>
               ) : null}
             </div>
+            {loginNotice ? (
+              <p
+                className={cn(
+                  'propeller-purchase-authorization-configurator__login-notice text-sm',
+                  loginNotice.kind === 'error' ? 'text-destructive' : 'text-muted-foreground',
+                )}
+                role={loginNotice.kind === 'error' ? 'alert' : 'status'}
+              >
+                {loginNoticeText}
+              </p>
+            ) : null}
             {loading ? (
               <div className="flex items-center justify-center py-12">
                 <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
@@ -229,6 +262,47 @@ function PurchaseAuthorizationConfigurator(rawProps: PurchaseAuthorizationConfig
                                   ) : null}
                                   {getLabel(props.labels, 'delete', 'Delete')}
                                 </button>
+                              ) : null}
+                              {props.onContactLoginCreate && !hasLogin(contact) ? (
+                                <button
+                                  type="button"
+                                  className="propeller-purchase-authorization-configurator__create-login text-xs border border-border px-3 py-1.5 rounded-control hover:bg-surface-hover transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                  disabled={isRowLoading(contact.contactId)}
+                                  onClick={() => handleContactLoginCreate(contact)}
+                                >
+                                  {getLabel(props.labels, 'createLogin', 'Create login')}
+                                </button>
+                              ) : null}
+                              {props.onContactLoginDelete && hasLogin(contact) && !isCurrentUser(contact.contactId) ? (
+                                loginConfirmId === contact.contactId ? (
+                                  <span className="propeller-purchase-authorization-configurator__confirm-remove-login flex items-center gap-2">
+                                    <span className="text-xs">{getLabel(props.labels, 'confirmRemoveLogin', 'Remove this login?')}</span>
+                                    <button
+                                      type="button"
+                                      className="text-xs bg-destructive text-destructive-foreground px-3 py-1.5 rounded-control hover:bg-destructive/80 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                      disabled={isRowLoading(contact.contactId)}
+                                      onClick={() => handleContactLoginDelete(contact)}
+                                    >
+                                      {getLabel(props.labels, 'removeLoginConfirm', 'Remove')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="text-xs border border-border px-3 py-1.5 rounded-control hover:bg-surface-hover transition"
+                                      onClick={() => setLoginConfirmId(null)}
+                                    >
+                                      {getLabel(props.labels, 'cancel', 'Cancel')}
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="propeller-purchase-authorization-configurator__remove-login text-xs border border-border px-3 py-1.5 rounded-control hover:bg-surface-hover transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled={isRowLoading(contact.contactId)}
+                                    onClick={() => setLoginConfirmId(contact.contactId)}
+                                  >
+                                    {getLabel(props.labels, 'removeLogin', 'Remove login')}
+                                  </button>
+                                )
                               ) : null}
                             </div>
                           </td>

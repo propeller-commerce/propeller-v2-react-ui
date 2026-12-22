@@ -64,6 +64,9 @@ export interface ClusterCardProps {
   /** Authenticated user. Resolved from PropellerProvider when omitted. */
   user?: Contact | Customer | null;
 
+  /** True when a session exists, even before `user` has loaded. Resolved from PropellerProvider when omitted. */
+  isAuthenticated?: boolean;
+
   /**
    * Portal access mode. In `'semi-closed'` price and stock are withheld from
    * anonymous visitors. Resolved from PropellerProvider when omitted.

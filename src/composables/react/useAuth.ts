@@ -145,10 +145,28 @@ export interface RegisterCustomerInput {
   sameDeliveryAsBilling?: boolean;
 }
 
+/** What `onRegisterSubmit` receives: the form data and the registration options. */
+export type RegisterSubmitRequest = {
+  /** Language for the new account and its emails. */
+  preferredLanguage: string;
+  /** Sign the new account in after registering. */
+  autoLogin: boolean;
+  /** Send the welcome email. */
+  sendWelcomeEmail: boolean;
+} & (
+  | { userType: 'Contact'; input: RegisterContactInput }
+  | { userType: 'Customer'; input: RegisterCustomerInput }
+);
+
+/** Registers on the app's server; resolves to the signed-in user, or `null` when not signed in. Throws on failure. */
+export type RegisterSubmitHandler = (request: RegisterSubmitRequest) => Promise<Contact | Customer | null>;
+
 /** Options for {@link useAuth}. */
 export interface UseAuthOptions {
   /** GraphQL client the hook derives its Services bundle from. */
   graphqlClient: GraphQLClient;
+  /** Replaces the browser-side registration calls with the app's own (e.g. a server route). */
+  onRegisterSubmit?: RegisterSubmitHandler;
   /** Default primary language for registration / reset emails. Defaults to `'NL'`. */
   language?: string;
   /** Fires whenever the in-memory Bearer header changes — receives the token, or `''` when cleared. */
@@ -224,9 +242,28 @@ const isViewerSearchInput = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function useAuth(options: UseAuthOptions): UseAuthReturn {
-  const { graphqlClient, language = 'NL', onAuthHeaderUpdate, configuration } = options;
+  const { graphqlClient, language = 'NL', onAuthHeaderUpdate, configuration, onRegisterSubmit } = options;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // The app registers (no tokens reach this hook); `user` is set only when signed in.
+  const submitRegistration = useCallback(async (
+    request: RegisterSubmitRequest,
+    handler: RegisterSubmitHandler,
+  ): Promise<Result<AuthSuccess, string>> => {
+    setLoading(true);
+    setError(null);
+    try {
+      const user = await handler(request);
+      return ok(user ? { user } : {});
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Registration failed';
+      setError(msg);
+      return err(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // ── Login ─────────────────────────────────────────────────────────────────
 
@@ -404,6 +441,12 @@ export function useAuth(options: UseAuthOptions): UseAuthReturn {
     autoLogin = true,
     sendWelcomeEmail = true,
   ): Promise<Result<AuthSuccess, string>> => {
+    if (onRegisterSubmit) {
+      return submitRegistration(
+        { userType: 'Contact', input, preferredLanguage, autoLogin, sendWelcomeEmail },
+        onRegisterSubmit,
+      );
+    }
     setLoading(true);
     setError(null);
     try {
@@ -577,7 +620,7 @@ export function useAuth(options: UseAuthOptions): UseAuthReturn {
     } finally {
       setLoading(false);
     }
-  }, [graphqlClient, language, login, onAuthHeaderUpdate, configuration]);
+  }, [graphqlClient, language, login, onAuthHeaderUpdate, configuration, onRegisterSubmit, submitRegistration]);
 
   // ── Register customer ──────────────────────────────────────────────────
   // Customer registration path:
@@ -589,6 +632,12 @@ export function useAuth(options: UseAuthOptions): UseAuthReturn {
     autoLogin = true,
     sendWelcomeEmail = true,
   ): Promise<Result<AuthSuccess, string>> => {
+    if (onRegisterSubmit) {
+      return submitRegistration(
+        { userType: 'Customer', input, preferredLanguage, autoLogin, sendWelcomeEmail },
+        onRegisterSubmit,
+      );
+    }
     setLoading(true);
     setError(null);
     try {
@@ -735,7 +784,7 @@ export function useAuth(options: UseAuthOptions): UseAuthReturn {
     } finally {
       setLoading(false);
     }
-  }, [graphqlClient, language, login, onAuthHeaderUpdate, configuration]);
+  }, [graphqlClient, language, login, onAuthHeaderUpdate, configuration, onRegisterSubmit, submitRegistration]);
 
   // ── Forgot password ─────────────────────────────────────────────────────
 

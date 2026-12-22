@@ -15,6 +15,7 @@ import { getLabel, getLocalizedValue, localeForLanguage, resolveOrderableQuantit
 import { formatPrice, formatSurcharge } from '@propeller-commerce/propeller-v2-core-ui';
 import DefaultItemStockImpl from './ItemStock';
 import { cn } from '../composables/shared/utils/cn';
+import { linePromotion } from '../composables/shared/utils/cartPromotions';
 import { PropellerImg } from './PropellerImg';
 import { useImgComponent } from '../context/PropellerContext';
 
@@ -63,7 +64,8 @@ export interface CartItemProps {
 
   /** Label overrides for UI strings
    *
-   * Available keys: remove, notes, notesPlaceholder, includedOptions, updating, deleting
+   * Available keys: remove, notes, notesPlaceholder, includedOptions, updating, deleting,
+   * promotion, promotionDiscountPerPiece (`{amount}`, `{quantity}`), originalPrice
    */
   labels?: Record<string, string>;
 
@@ -179,6 +181,8 @@ interface CartItemContextValue {
     inventory: ProductInventory | null;
     formattedPrice: string;
     bundlePrice: string;
+    /** The line's promotion, amounts formatted; null without one or for bundles. */
+    promotion: { name: string; quantity: number; discountPerPiece: string; totalBefore: string } | null;
     useTax: boolean;
     language: string;
     currency: string;
@@ -316,6 +320,18 @@ function CartItem(rawProps: CartItemProps) {
     const item = props.cartItem;
     const price = props.includeTax ? item?.totalSumNet || 0 : item?.totalSum || 0;
     return formatPrice(price, { symbol: props.currency ?? '\u20AC', locale: localeForLanguage(props.language) });
+  }
+  function getPromotion(): CartItemContextValue['derived']['promotion'] {
+    if (props.cartItem.bundle) return null;
+    const promotion = linePromotion(props.cartItem, props.includeTax ?? false);
+    if (!promotion) return null;
+    const money = (value: number) => formatPrice(value, { symbol: props.currency ?? '€', locale: localeForLanguage(props.language) });
+    return {
+      name: promotion.name,
+      quantity: promotion.quantity,
+      discountPerPiece: money(promotion.discountPerPiece),
+      totalBefore: money(promotion.totalBefore),
+    };
   }
   function isBundleItem(): boolean {
     return !!props.cartItem.bundle;
@@ -533,6 +549,7 @@ function CartItem(rawProps: CartItemProps) {
       inventory: getInventory(),
       formattedPrice: getFormattedPrice(),
       bundlePrice: getBundlePrice(),
+      promotion: getPromotion(),
       useTax: props.includeTax ?? false,
       language: props.language ?? 'NL',
       currency: props.currency ?? '€',
@@ -618,6 +635,7 @@ function CartItem(rawProps: CartItemProps) {
         <div className="propeller-cart-item__body flex-1 min-w-0">
           <CartItemSku />
           <CartItemTitle />
+          <CartItemPromotion />
           <CartItemSurcharges />
           <CartItemStock />
           <CartItemBundleItems />
@@ -717,6 +735,25 @@ function CartItemTitle(props: { className?: string } = {}) {
     <span className={props.className ?? 'propeller-cart-item__title font-semibold text-sm md:text-base text-foreground line-clamp-2'}>
       {derived.name}
     </span>
+  );
+}
+
+/** Promotion that discounted the line: badge, name, discount per piece. Null without one. */
+function CartItemPromotion(props: { className?: string } = {}) {
+  const { derived, resolved } = useCartItemContext();
+  const promotion = derived.promotion;
+  if (!promotion) return null;
+  const details = getLabel(resolved.labels, 'promotionDiscountPerPiece', '{amount} discount per piece on {quantity} pcs')
+    .replace('{amount}', promotion.discountPerPiece)
+    .replace('{quantity}', String(promotion.quantity));
+  return (
+    <div className={props.className ?? 'propeller-cart-item__promotion mt-1 text-xs text-success'}>
+      <span className="propeller-cart-item__promotion-badge inline-block rounded-control bg-success/10 px-1.5 py-0.5 font-semibold mr-1.5">
+        {getLabel(resolved.labels, 'promotion', 'Promotion')}
+      </span>
+      {promotion.name ? <span className="propeller-cart-item__promotion-name font-medium">{promotion.name}</span> : null}
+      <p className="propeller-cart-item__promotion-details mt-0.5 text-muted-foreground">{details}</p>
+    </div>
   );
 }
 
@@ -957,10 +994,20 @@ function CartItemPrice(props: { className?: string } = {}) {
       </p>
     );
   }
-  return (
+  const price = (
     <p className={props.className ?? 'propeller-cart-item__price text-sm md:text-base font-bold text-foreground whitespace-nowrap'}>
       {derived.formattedPrice}
     </p>
+  );
+  if (!derived.promotion) return price;
+  return (
+    <div className="propeller-cart-item__price-group flex flex-col items-end">
+      <s className="propeller-cart-item__price-before text-xs text-foreground-subtle whitespace-nowrap">
+        <span className="sr-only">{getLabel(resolved.labels, 'originalPrice', 'Original price')}: </span>
+        {derived.promotion.totalBefore}
+      </s>
+      {price}
+    </div>
   );
 }
 
@@ -1061,6 +1108,7 @@ type CartItemComponent = typeof CartItem & {
   Image: typeof CartItemImage;
   Title: typeof CartItemTitle;
   Sku: typeof CartItemSku;
+  Promotion: typeof CartItemPromotion;
   Surcharges: typeof CartItemSurcharges;
   Stock: typeof CartItemStock;
   BundleItems: typeof CartItemBundleItems;
@@ -1076,6 +1124,7 @@ const CartItemExport = CartItem as CartItemComponent;
 CartItemExport.Image = CartItemImage;
 CartItemExport.Title = CartItemTitle;
 CartItemExport.Sku = CartItemSku;
+CartItemExport.Promotion = CartItemPromotion;
 CartItemExport.Surcharges = CartItemSurcharges;
 CartItemExport.Stock = CartItemStock;
 CartItemExport.BundleItems = CartItemBundleItems;

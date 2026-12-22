@@ -8,9 +8,9 @@
  * - Scroll position tracking for responsive sliding
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useRef } from 'react';
 import { createServices } from '@propeller-commerce/propeller-v2-core-ui';
-import { CrossupsellType, ProductStatus } from '@propeller-commerce/propeller-sdk-v2';
+import { CrossupsellType, ProductStatus, YesNo } from '@propeller-commerce/propeller-sdk-v2';
 import type {
   GraphQLClient,
   Product,
@@ -27,6 +27,7 @@ import type {
   TransformationsInput,
 } from '@propeller-commerce/propeller-sdk-v2';
 import { resolveListingUserId } from '../shared/utils/listingUserId';
+import { itemRef, recentlyViewedRef } from '../shared/utils/recentlyViewed';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,8 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
   const [error, setError] = useState<string | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  // Only the latest fetch may write: a slower, older response must not overwrite a newer one.
+  const latestFetch = useRef(0);
 
   // ── Price input builder ───────────────────────────────────────────────────
 
@@ -154,6 +157,7 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
       }
     }
     if (!productIds.length && !clusterIds.length) return items;
+    const statuses = [ProductStatus.A, ProductStatus.P, ProductStatus.T, ProductStatus.S];
 
     // Orderlist scoping only happens on the `category.products` resolver, so
     // verifying through the flat one let out-of-assortment crossupsells pass.
@@ -167,7 +171,7 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
       language,
       page: 1,
       offset: 50,
-      statuses: [ProductStatus.A, ProductStatus.P, ProductStatus.T, ProductStatus.S],
+      statuses,
       hidden: false,
       ...(userId !== undefined && { userId }),
       ...(companyId !== undefined && { companyId }),
@@ -185,14 +189,26 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
     try {
       const response = await createServices(graphqlClient).category.getCategory(variables);
       const resolved = ((response?.products as { items?: unknown[] } | undefined)?.items ?? []) as (Product | Cluster)[];
-      const allowed = new Set<number>();
-      for (const r of resolved) {
-        const id = (r as Product).productId ?? (r as Cluster).clusterId;
-        if (id !== undefined) allowed.add(id);
+      // By ref, so product 7 and cluster 7 stay apart. The search answers a
+      // member's productId with its cluster row, whose `products` lists every
+      // member: a member counts only when it was asked for and the row doesn't
+      // mark it hidden or unlisted.
+      // ponytail: a member an orderlist excludes still passes when a sibling brings
+      // the row back; a second query with `class: PRODUCT` would check it exactly.
+      const allowed = new Set<string>();
+      for (const row of resolved) {
+        const own = itemRef(row);
+        if (own) allowed.add(own);
+        for (const m of (row as Cluster).products ?? []) {
+          const listed = m.hidden !== YesNo.Y && (m.status === undefined || statuses.includes(m.status));
+          const ref = listed && productIds.includes(m.productId) ? recentlyViewedRef('product', m.productId) : null;
+          if (ref) allowed.add(ref);
+        }
       }
+      // An item counts by its own ref: a cluster needs its own row back.
       return items.filter((item) => {
-        const id = (item as Product).productId ?? (item as Cluster).clusterId;
-        return id !== undefined && allowed.has(id);
+        const ref = itemRef(item);
+        return ref !== null && allowed.has(ref);
       });
     } catch {
       // Verification failed — don't blank the slider; show the raw crossupsells.
@@ -208,7 +224,10 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
   // - includes priceCalculateProductInput
   // - extracts productTo / clusterTo from each Crossupsell
 
-  const fetchCrossupsells = useCallback(async (input: FetchCrossupsellsInput): Promise<void> => {
+  // Plain functions, no useCallback (React Compiler rule): a hand-kept dependency
+  // list went stale on user/company/taxZone. Their identity changes per render.
+  async function fetchCrossupsells(input: FetchCrossupsellsInput): Promise<void> {
+    const seq = ++latestFetch.current;
     setLoading(true);
     setError(null);
     try {
@@ -246,21 +265,24 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
       // fall back to the raw items so a transient error doesn't blank the
       // slider.
       const orderableItems = await filterToAssortment(items);
+      if (seq !== latestFetch.current) return;
       setProducts(orderableItems);
     } catch (e: unknown) {
+      if (seq !== latestFetch.current) return;
       setError(e instanceof Error ? e.message : 'Failed to fetch crossupsells');
       setProducts([]);
     } finally {
-      setLoading(false);
+      if (seq === latestFetch.current) setLoading(false);
     }
-  }, [graphqlClient, language, taxZone, options.user, options.companyId, configuration]);
+  }
 
   // ── Fetch products (batch) ────────────────────────────────────────────────
   // - uses ProductService.getProducts() (batch), NOT per-item getProduct()
   // - includes statuses filter and filterAvailableAttributeInput
 
-  const fetchProducts = useCallback(async (productIds: number[], clusterIds: number[] = []): Promise<void> => {
+  async function fetchProducts(productIds: number[], clusterIds: number[] = []): Promise<void> {
     if (!productIds.length && !clusterIds.length) return;
+    const seq = ++latestFetch.current;
     setLoading(true);
     setError(null);
     try {
@@ -306,30 +328,32 @@ export function useProductSlider(options: UseProductSliderOptions): UseProductSl
       };
 
       const response = await service.getCategory(variables);
+      if (seq !== latestFetch.current) return;
       const productsResponse = response?.products as { items?: unknown[] } | undefined;
       setProducts((productsResponse?.items ?? []) as (Product | Cluster)[]);
     } catch (e: unknown) {
+      if (seq !== latestFetch.current) return;
       setError(e instanceof Error ? e.message : 'Failed to fetch products');
       setProducts([]);
     } finally {
-      setLoading(false);
+      if (seq === latestFetch.current) setLoading(false);
     }
-  }, [graphqlClient, language, configuration]);
+  }
 
   // ── Scroll helpers ────────────────────────────────────────────────────────
 
-  const onScroll = useCallback((containerEl: HTMLElement): void => {
+  function onScroll(containerEl: HTMLElement): void {
     setCanScrollLeft(containerEl.scrollLeft > 0);
     setCanScrollRight(containerEl.scrollLeft + containerEl.clientWidth < containerEl.scrollWidth - 1);
-  }, []);
+  }
 
-  const scrollLeft = useCallback((containerEl: HTMLElement, itemWidth = 280): void => {
+  function scrollLeft(containerEl: HTMLElement, itemWidth = 280): void {
     containerEl.scrollBy({ left: -itemWidth, behavior: 'smooth' });
-  }, []);
+  }
 
-  const scrollRight = useCallback((containerEl: HTMLElement, itemWidth = 280): void => {
+  function scrollRight(containerEl: HTMLElement, itemWidth = 280): void {
     containerEl.scrollBy({ left: itemWidth, behavior: 'smooth' });
-  }, []);
+  }
 
   return {
     products,

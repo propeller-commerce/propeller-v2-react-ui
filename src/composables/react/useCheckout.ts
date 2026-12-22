@@ -12,6 +12,8 @@
 import { useState, useCallback } from 'react';
 import {
   createServices,
+  findPurchaserPac,
+  isCheckoutAllowed,
   isContact,
   isCustomer,
   ok,
@@ -19,6 +21,7 @@ import {
   type AnyUser,
   type Result,
 } from '@propeller-commerce/propeller-v2-core-ui';
+import { inclVatCart } from '../shared/utils/inclVatCart';
 import { AddressType, CartAddressType, Gender, PaymentStatuses } from '@propeller-commerce/propeller-sdk-v2';
 import type {
   GraphQLClient,
@@ -287,6 +290,20 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutReturn {
         // suppresses them until paid.
         const sendConfirmation = finalizeOrder && !isQuoteMode;
 
+        // An over-limit purchaser sends the cart for authorization instead; checked on the live total.
+        const pacCompanyId = companyId ?? (isContact(user) ? user.company?.companyId : undefined);
+        if (!isQuoteMode && findPurchaserPac(user as never, pacCompanyId)) {
+          const current = await cartService.getCart({
+            cartId,
+            imageSearchFilters: configuration.imageSearchFiltersGrid ?? {},
+            imageVariantFilters: configuration.imageVariantFiltersSmall,
+            language,
+          });
+          if (!isCheckoutAllowed(user as never, pacCompanyId, inclVatCart(current) as never)) {
+            throw new Error('This order is above your authorization limit; send the cart for authorization instead');
+          }
+        }
+
         if (reference || notes) {
           await cartService.updateCart({
             id: cartId,
@@ -334,7 +351,7 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutReturn {
         setLoading(false);
       }
     },
-    [graphqlClient, language, configuration]
+    [graphqlClient, user, companyId, language, configuration]
   );
 
   // ── Update user account address ───────────────────────────────────────────

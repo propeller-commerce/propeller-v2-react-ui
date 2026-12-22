@@ -12,9 +12,11 @@ import { Cart, Contact, Customer, GraphQLClient } from '@propeller-commerce/prop
 import { useCart } from '../composables/react/useCart';
 import { useInfraProps } from '../composables/react/useInfraProps';
 import { getLabel, localeForLanguage, isOverAuthorizationLimit } from '@propeller-commerce/propeller-v2-core-ui';
+import { inclVatCart } from '../composables/shared/utils/inclVatCart';
 import { formatPrice } from '@propeller-commerce/propeller-v2-core-ui';
 import { cn } from '../composables/shared/utils/cn';
 import { formatVatRate, vatRate } from '../composables/shared/utils/vatRate';
+import { orderTotalPromotionNames } from '../composables/shared/utils/cartPromotions';
 
 export interface CartSummaryProps {
   /**
@@ -33,7 +35,7 @@ export interface CartSummaryProps {
   /** Extra classes for the panel root, merged over the defaults via tailwind-merge. */
   className?: string;
 
-  /** Labels for the component */
+  /** Labels for the component; `appliedPromotions` names the list of order-total promotions. */
   labels?: Record<string, string>;
 
   /** Display the subtotal of the shopping cart. Defaults to `true`. */
@@ -156,6 +158,7 @@ function CartSummary(rawProps: CartSummaryProps) {
   function discountAmount(): number {
     return props.cart?.total?.discount || 0;
   }
+  const promotionNames = orderTotalPromotionNames(props.cart);
   // Transaction costs are already inside total.totalGross, so without this line
   // the panel's own rows never add up to "Total excl. VAT". Mirrors
   // the transaction-costs row OrderTotals has always rendered.
@@ -194,7 +197,7 @@ function CartSummary(rawProps: CartSummaryProps) {
   function showRequestAuthorizationButton(): boolean {
     // Against props.cart, not the hook's internal one — see the note at the
     // useCart call above.
-    return isOverAuthorizationLimit(props.user, props.companyId, props.cart);
+    return isOverAuthorizationLimit(props.user, props.companyId, inclVatCart(props.cart));
   }
 
   function showRequestQuoteButton(): boolean {
@@ -244,6 +247,18 @@ function CartSummary(rawProps: CartSummaryProps) {
           <span className="propeller-cart-summary__label">{getLabel(props.labels, 'discount', 'Discount:')}</span>
           <span className="propeller-cart-summary__value">-{formatItemPrice(discountAmount())}</span>
         </div>
+      ) : null}
+      {showDiscount() && hasDiscount() && promotionNames.length > 0 ? (
+        <ul
+          className="propeller-cart-summary__promotions -mt-2 text-sm text-success"
+          role="list"
+          aria-label={getLabel(props.labels, 'appliedPromotions', 'Applied promotions')}
+          data-row="promotions"
+        >
+          {promotionNames.map((name, index) => (
+            <li key={index} className="propeller-cart-summary__promotion">{name}</li>
+          ))}
+        </ul>
       ) : null}
       {hasTransactionCosts() ? (
         <div className="propeller-cart-summary__row flex justify-between text-muted-foreground" data-row="transaction-costs">

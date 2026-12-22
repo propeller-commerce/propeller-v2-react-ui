@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as React from 'react';
 import { renderToString } from 'react-dom/server';
-import { useAuth, type UseAuthReturn } from '../useAuth';
+import { useAuth, type UseAuthOptions, type UseAuthReturn } from '../useAuth';
 
 const SESSION = {
   accessToken: 'REG-AT',
@@ -53,10 +53,10 @@ function makeFakeClient(overrides: Record<string, () => any> = {}) {
   return { client, calls, ops, headers: () => config.headers as Record<string, unknown> };
 }
 
-function renderUseAuth(client: unknown): UseAuthReturn {
+function renderUseAuth(client: unknown, extra: Partial<UseAuthOptions> = {}): UseAuthReturn {
   let captured: UseAuthReturn | undefined;
   function Probe() {
-    captured = useAuth({ graphqlClient: client as never });
+    captured = useAuth({ graphqlClient: client as never, ...extra });
     return null;
   }
   renderToString(React.createElement(Probe));
@@ -170,5 +170,40 @@ describe('useAuth — sendWelcomeEmail', () => {
 
     expect(ops()).toContain('login');
     expect(ops().some((o) => WELCOME.test(o))).toBe(false);
+  });
+});
+
+describe('useAuth — onRegisterSubmit', () => {
+  it('hands a contact registration to the app and sends no GraphQL', async () => {
+    const { client, ops } = makeFakeClient();
+    const user = { contactId: 21 };
+    const onRegisterSubmit = vi.fn(async () => user as never);
+    const auth = renderUseAuth(client, { onRegisterSubmit });
+
+    const input = { ...PERSON, password: 'pw', companyName: 'Acme', ...ADDRESS };
+    const res = await auth.registerContact(input, 'EN', true, false);
+
+    expect(onRegisterSubmit).toHaveBeenCalledWith({
+      userType: 'Contact', input, preferredLanguage: 'EN', autoLogin: true, sendWelcomeEmail: false,
+    });
+    expect(res).toEqual({ ok: true, data: { user } });
+    expect(ops()).toEqual([]);
+  });
+
+  it('returns no user when the app did not sign the customer in', async () => {
+    const { client, ops } = makeFakeClient();
+    const auth = renderUseAuth(client, { onRegisterSubmit: async () => null });
+
+    const res = await auth.registerCustomer(PERSON, 'NL', false, true);
+
+    expect(res).toEqual({ ok: true, data: {} });
+    expect(ops()).toEqual([]);
+  });
+
+  it('reports the app error', async () => {
+    const { client } = makeFakeClient();
+    const auth = renderUseAuth(client, { onRegisterSubmit: async () => { throw new Error('Email already in use'); } });
+
+    expect(await auth.registerContact({ ...PERSON, companyName: 'Acme' })).toEqual({ ok: false, error: 'Email already in use' });
   });
 });

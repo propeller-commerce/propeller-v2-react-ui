@@ -150,7 +150,7 @@ function OrderList(rawProps: OrderListProps) {
   const columns = props.columns || ['id', 'date', 'status', 'total'];
   const rowsClickable = props.rowsClickable || false;
 
-  const { orders, loading, searchForm, setSearchForm, currentPage, totalPages, fetchOrders, goToPage } = useOrders({
+  const { orders, loading, searchForm, setSearchForm, currentPage, totalPages, applySearch, goToPage } = useOrders({
     graphqlClient: props.graphqlClient!,
     user: props.user as any,
     companyId: props.companyId,
@@ -165,6 +165,12 @@ function OrderList(rawProps: OrderListProps) {
     if (newPage >= 1 && newPage <= totalPages) {
       goToPage(newPage);
     }
+  }
+
+  // Search, Enter and Clear apply the form and show page 1 of it.
+  function searchWith(form: OrderSearchForm): void {
+    applySearch(form);
+    props.onSearchApply?.(form);
   }
 
   function formatDate(dateString: string): string {
@@ -212,7 +218,7 @@ function OrderList(rawProps: OrderListProps) {
     // Translatable: consult labels with key 'col<Capitalized>'.
     // Fallback: Capitalize first letter (preserves original behavior).
     const capitalized = col.charAt(0).toUpperCase() + col.slice(1);
-    return getLabel(props.labels, `col${capitalized}`, capitalized);
+    return getLabel(props.labels, `col${capitalized}`, col === 'sortInput' ? 'Sort by' : capitalized);
   }
 
   const dateMin = '1970-01-01';
@@ -264,11 +270,8 @@ function OrderList(rawProps: OrderListProps) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    setSearchForm({
-                      ...searchForm,
-                      term: (e.target as HTMLInputElement).value,
-                    });
-                    fetchOrders(1);
+                    const next = { ...searchForm, term: (e.target as HTMLInputElement).value };
+                    searchWith(next);
                   }
                 }}
               />
@@ -516,9 +519,7 @@ function OrderList(rawProps: OrderListProps) {
             <button
               className="propeller-order-list__clear-btn inline-flex items-center px-4 py-2 border border-input text-sm font-medium rounded-control shadow-sm text-foreground bg-card hover:bg-surface-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
               onClick={(event) => {
-                setSearchForm({});
-                fetchOrders(1);
-                props.onSearchApply?.({});
+                searchWith({});
               }}
             >
               {getLabel(props.labels, 'clearButton', 'Clear')}
@@ -526,8 +527,7 @@ function OrderList(rawProps: OrderListProps) {
             <button
               className="propeller-order-list__search-btn inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-control shadow-sm text-primary-foreground bg-primary hover:bg-primary/80 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
               onClick={(event) => {
-                fetchOrders(1);
-                props.onSearchApply?.(searchForm);
+                searchWith(searchForm);
               }}
             >
               {getLabel(props.labels, 'searchButton', 'Search')}

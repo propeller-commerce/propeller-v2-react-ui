@@ -51,6 +51,8 @@ export {
   type LoginResult as UseAuthLoginResult,
   type RegisterContactInput as UseAuthRegisterContactInput,
   type RegisterCustomerInput as UseAuthRegisterCustomerInput,
+  type RegisterSubmitHandler,
+  type RegisterSubmitRequest,
   type UseAuthOptions,
   type UseAuthReturn,
 } from './composables/react/useAuth';
@@ -139,6 +141,17 @@ export {
 } from './composables/shared/utils/priceRequestList';
 
 export { isPriceOnRequest } from './composables/shared/utils/priceOnRequest';
+export {
+  recordRecentlyViewed,
+  readRecentlyViewed,
+  recentlyViewedRef,
+  RECENTLY_VIEWED_STORAGE_KEY,
+  RECENTLY_VIEWED_MAX,
+  type RecentlyViewedKind,
+  type RecentlyViewedRef,
+  type RecentlyViewedOptions,
+  type ReadRecentlyViewedOptions,
+} from './composables/shared/utils/recentlyViewed';
 export {
   useSpareParts,
   type UseSparePartsOptions,
@@ -254,6 +267,7 @@ export {
   type QuickOrderProps,
   type QuickOrderUploadLine,
 } from './components/QuickOrder';
+export { default as OrderAttachments, type OrderAttachmentsProps } from './components/OrderAttachmentsWithProvider';
 export { default as OrderShipments, type OrderShipmentsProps } from './components/OrderShipments';
 export { default as OrderSummary, type OrderSummaryProps } from './components/OrderSummaryWithProvider';
 export { default as OrderTotals, type OrderTotalsProps } from './components/OrderTotalsWithProvider';
@@ -274,6 +288,7 @@ export { default as ProductTabs, type ProductTabsProps } from './components/Prod
 export { default as ProductVideos, type ProductVideosProps } from './components/ProductVideos';
 export { default as PurchaseAuthorizationConfigurator, type PurchaseAuthorizationConfiguratorProps } from './components/PurchaseAuthorizationConfigurator';
 export { default as PurchaseAuthorizationRequests, type PurchaseAuthorizationRequestsProps } from './components/PurchaseAuthorizationRequests';
+export { default as RecentlyViewed, type RecentlyViewedProps } from './components/RecentlyViewed';
 export { default as QuoteActions, type QuoteActionsProps } from './components/QuoteActions';
 export { default as RegisterForm, type RegisterFormProps } from './components/RegisterForm';
 export { default as SearchBar, type SearchBarProps } from './components/SearchBar';

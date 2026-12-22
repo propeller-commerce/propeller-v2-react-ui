@@ -31,6 +31,7 @@ export { default as ProductJsonLd, type ProductJsonLdProps } from './components/
 export { default as CategoryShortDescription, type CategoryShortDescriptionProps } from './components/CategoryShortDescription';
 export { default as GridTitle, type GridTitleProps } from './components/GridTitle';
 export { default as ItemStock, type ItemStockProps } from './components/ItemStock';
+export { default as OrderAttachments, type OrderAttachmentsProps } from './components/OrderAttachments';
 export { default as OrderItemCard, type OrderItemCardProps } from './components/OrderItemCard';
 export { default as OrderSummary, type OrderSummaryProps } from './components/OrderSummary';
 export { default as OrderTotals, type OrderTotalsProps } from './components/OrderTotals';

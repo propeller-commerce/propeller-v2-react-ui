@@ -183,6 +183,8 @@ export interface ProductCardProps {
   graphqlClient?: GraphQLClient;
   /** Authenticated user. Resolved from PropellerProvider when omitted. */
   user?: Contact | Customer | null;
+  /** True when a session exists, even before `user` has loaded. Resolved from PropellerProvider when omitted. */
+  isAuthenticated?: boolean;
   /**
    * Portal access mode — `'open'` / `'semi-closed'` / `'closed'`. Resolved from
    * PropellerProvider when omitted. In `'semi-closed'` the card hides price and

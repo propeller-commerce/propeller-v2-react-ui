@@ -269,6 +269,7 @@ function LoginForm(rawProps: LoginFormProps) {
           data-variant={props.accountHeaderLoginForm ? 'compact' : 'full'}
         >
           <form
+            method="post"
             className="propeller-login-form__form space-y-4"
             onSubmit={(e) => handleSubmit(e)}
           >
@@ -296,7 +297,7 @@ function LoginForm(rawProps: LoginFormProps) {
             ) : null}
           </div>
         ) : null}
-        <form className="propeller-login-form__form space-y-4" onSubmit={(e) => handleSubmit(e)}>
+        <form method="post" className="propeller-login-form__form space-y-4" onSubmit={(e) => handleSubmit(e)}>
           <LoginFormEmailField />
           <LoginFormPasswordField />
           <LoginFormErrorMessage />

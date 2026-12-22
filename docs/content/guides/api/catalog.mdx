@@ -89,6 +89,25 @@ Calls `services.crossupsell.getOtherProducts` with a
 `FetchCrossupsellsInput` describing the relationship type. Used by the
 `ProductSlider` component.
 
+## Recently viewed
+
+`RecentlyViewed` shows the products and clusters this browser opened last,
+newest first, without the current one. Record a view on the product and
+cluster pages, then place the strip:
+
+```tsx
+useEffect(() => { recordRecentlyViewed('product', productId); }, [productId]);
+
+<RecentlyViewed productId={productId} labels={{ title: 'Recently viewed' }} />
+```
+
+History lives in `localStorage` under `propeller_recently_viewed` as a JSON
+array of refs (`PRODUCT-<id>` / `CLUSTER-<id>`), at most 12; a revisit moves an
+item to the front. The refs are fetched with `useProductSlider().fetchProducts`
+(one `category.products` call, scoped and priced for the signed-in user and
+company). An empty history renders nothing and sends no query. Other props pass
+through to `ProductSlider`.
+
 ## `useProductBundles`
 
 Bundle offers attached to a product.

@@ -14,10 +14,27 @@ import { getLabel, isContentHidden, type Availability, MIN_STOCK_THRESHOLD } fro
 import { useInfraProps } from '../composables/react/useInfraProps';
 import { cn } from '../composables/shared/utils/cn';
 
+// Largest stock quantity the stepper takes: the API's stock filter is a GraphQL
+// Int. Same value as core-ui's MAX_STOCK_THRESHOLD (kept local so this works
+// with any core-ui ^0.13).
+const MAX_STOCK_THRESHOLD = 99999;
+
+// Lower case without accents, so "reseau" finds "Réseau".
+function foldText(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Every word of the query must appear in the option, in any order.
+function matchesQuery(option: AttributeTextFilter, query: string): boolean {
+  const text = foldText(String(option.value));
+  return foldText(query).split(/\s+/).every((word) => text.includes(word));
+}
+
 export interface GridFiltersProps {
   /**
    * Attribute filter definitions from the ProductGrid API response.
    * Each entry describes one filterable attribute (e.g. colour, brand, size).
+   * Options with no products or an empty value are not shown, nor is a group left without options.
    */
   filters: AttributeFilter[];
 
@@ -107,6 +124,14 @@ export interface GridFiltersProps {
   onAvailabilityChange?: (sel: Availability, minStock: number) => void;
 
   /**
+   * Give a filter group with more options than this a search field above its
+   * options. Unset (the default) shows no search field. Every typed word must
+   * appear in the option, in any order; case and accents don't count. Ticked
+   * options stay visible. Labels: `searchOptions`, `noOptionsMatch`.
+   */
+  optionSearchThreshold?: number;
+
+  /**
    * When true, all checkboxes and price inputs are disabled.
    * Wire to ProductGrid's `onLoadingChange` to block rapid re-clicks while a fetch is in flight.
    */
@@ -152,6 +177,8 @@ function GridFilters(rawProps: GridFiltersProps) {
   const [expandedFilters, setExpandedFilters] = useState(
     () => ({})
   );
+  // Search text per filter group, by attribute name. Kept when new counts arrive.
+  const [optionQueries, setOptionQueries] = useState<Record<string, string>>({});
   const [isPending, setIsPending] = useState(() => false);
   // Last range actually pushed to the parent — guards `applyPrice` against
   // no-op re-applies that would leave `isPending` (panel blur/disable) stuck on.
@@ -198,14 +225,34 @@ function GridFilters(rawProps: GridFiltersProps) {
   }
   function getFilteredFilters(): AttributeFilter[] {
     const list = props.filters ?? [];
-    return list.filter((f) => {
-      const opts: AttributeTextFilter[] = f?.textFilters ?? [];
-      return opts.some((o) => (o?.count || 0) > 0 || (o?.countActive || 0) > 0);
-    });
+    return list.filter((f) => getValidOptions(f).length > 0);
   }
+  // An option needs products and a label: a product that stores '' for an
+  // attribute comes back as a blank option, which rendered as a lone "(12)".
   function getValidOptions(filter: AttributeFilter): AttributeTextFilter[] {
     return (filter?.textFilters ?? []).filter(
-      (o) => (o?.count || 0) > 0 || (o?.countActive || 0) > 0
+      (o) =>
+        ((o?.count || 0) > 0 || (o?.countActive || 0) > 0) &&
+        String(o?.value ?? '').trim() !== ''
+    );
+  }
+  function hasOptionSearch(filter: AttributeFilter): boolean {
+    const threshold = props.optionSearchThreshold as number | undefined;
+    return threshold !== undefined && getValidOptions(filter).length > threshold;
+  }
+  // Empty while the group shows no search field, so a kept query can't hide options.
+  function getOptionQuery(filter: AttributeFilter): string {
+    return hasOptionSearch(filter) ? optionQueries[getFilterName(filter)] || '' : '';
+  }
+  function hasMatches(filter: AttributeFilter): boolean {
+    const query = getOptionQuery(filter);
+    return getValidOptions(filter).some((o) => matchesQuery(o, query));
+  }
+  // Ticked options stay, so a selection never disappears.
+  function getVisibleOptions(filter: AttributeFilter): AttributeTextFilter[] {
+    const query = getOptionQuery(filter);
+    return getValidOptions(filter).filter(
+      (o) => matchesQuery(o, query) || isSelected(getFilterName(filter), o.value)
     );
   }
   function getSelectedCount() {
@@ -269,7 +316,10 @@ function GridFilters(rawProps: GridFiltersProps) {
     if (props.getSelectedFilters) props.getSelectedFilters();
   }
   function handleMinStockChange(value: number) {
-    const n = Math.max(Math.floor(value) || MIN_STOCK_THRESHOLD, MIN_STOCK_THRESHOLD);
+    const n = Math.min(
+      Math.max(Math.floor(value) || MIN_STOCK_THRESHOLD, MIN_STOCK_THRESHOLD),
+      MAX_STOCK_THRESHOLD
+    );
     setMinStock(n);
     setMinStockInput(String(n));
     if (n === minStock) return;
@@ -401,11 +451,16 @@ function GridFilters(rawProps: GridFiltersProps) {
     setCurrentMax((props.priceMax as number) || 9999);
   }, [props.priceMin, props.priceMax]);
 
-  // Parent-triggered "clear all" pulse.
+  // Parent-triggered "clear all" pulse. Runs on the pulse only: with the price
+  // bounds in its deps it also ran when they arrived, wiping a ticked filter or
+  // the stock filter whose adopt effects below don't re-run for unchanged
+  // props. Resets to the parent's active selection, not the defaults, so a
+  // pulse that keeps a filter (a new search term that keeps in-stock) doesn't
+  // show it cleared.
   useEffect(() => {
     if (props.clearSignal === undefined) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedFilters({});
+    setSelectedFilters({ ...((props.activeTextFilters as Record<string, string[]>) || {}) });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentMin((props.priceMin as number) || 0);
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -413,12 +468,15 @@ function GridFilters(rawProps: GridFiltersProps) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setExpandedFilters({});
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAvailability('all');
+    setOptionQueries({});
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMinStock(MIN_STOCK_THRESHOLD);
+    setAvailability(props.activeAvailability || 'all');
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMinStockInput(String(MIN_STOCK_THRESHOLD));
-  }, [props.clearSignal, props.priceMin, props.priceMax]);
+    setMinStock((props.activeMinStock as number) ?? MIN_STOCK_THRESHOLD);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMinStockInput(String((props.activeMinStock as number) ?? MIN_STOCK_THRESHOLD));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.clearSignal]);
 
   // Adopt parent-supplied active filter set (URL state rehydration).
   useEffect(() => {
@@ -581,6 +639,7 @@ function GridFilters(rawProps: GridFiltersProps) {
                     className="propeller-grid-filters__availability-quantity-input w-10 h-full px-0 text-center font-medium text-foreground bg-transparent border-0 focus:outline-none focus:ring-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     aria-label={getLabel(props.labels, 'atLeast', 'at least')}
                     min={MIN_STOCK_THRESHOLD}
+                    max={MAX_STOCK_THRESHOLD}
                     step={1}
                     value={minStockInput}
                     disabled={!!props.isLoading}
@@ -592,7 +651,7 @@ function GridFilters(rawProps: GridFiltersProps) {
                     type="button"
                     className="propeller-grid-filters__quantity-increase h-full w-8 flex items-center justify-center text-muted-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent hover:text-foreground transition-colors"
                     aria-label={getLabel(props.labels, 'quantityIncrease', 'Increase quantity')}
-                    disabled={!!props.isLoading}
+                    disabled={!!props.isLoading || minStock >= MAX_STOCK_THRESHOLD}
                     onClick={() => handleMinStockChange(minStock + 1)}
                   >
                     +
@@ -634,7 +693,25 @@ function GridFilters(rawProps: GridFiltersProps) {
           </button>
           {isExpanded(getFilterName(filter)) ? (
             <div className="propeller-grid-filters__options pt-2 space-y-1.5">
-              {getValidOptions(filter)?.map((option) => (
+              {hasOptionSearch(filter) ? (
+                <div className="propeller-grid-filters__search pb-1">
+                  <input
+                    type="search"
+                    autoComplete="off"
+                    className="propeller-grid-filters__search-input w-full px-2.5 h-8 rounded-control border border-border bg-card text-sm focus:outline-none focus:ring-1 focus:ring-secondary"
+                    placeholder={getLabel(props.labels, 'searchOptions', 'Search options')}
+                    aria-label={getLabel(props.labels, 'searchOptions', 'Search options')}
+                    value={getOptionQuery(filter)}
+                    onChange={(e) => setOptionQueries({ ...optionQueries, [getFilterName(filter)]: e.target.value })}
+                  />
+                  {!hasMatches(filter) ? (
+                    <p className="propeller-grid-filters__search-empty pt-1.5 text-sm text-foreground-subtle italic">
+                      {getLabel(props.labels, 'noOptionsMatch', 'No matches')}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {getVisibleOptions(filter).map((option) => (
                 <label className="propeller-grid-filters__option flex items-center gap-2 cursor-pointer group" key={option.value}>
                   <input
                     type="checkbox"

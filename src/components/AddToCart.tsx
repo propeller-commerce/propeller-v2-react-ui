@@ -30,6 +30,7 @@ import { cn } from '../composables/shared/utils/cn';
 import CartBonusItems from './CartBonusItems';
 import { PropellerImg } from './PropellerImg';
 import { useImgComponent } from '../context/PropellerContext';
+import { useUserPending } from '../composables/react/useUserPending';
 
 export interface AddToCartProps {
   /** GraphQL client for the Propeller SDK. Resolved from PropellerProvider when omitted. */
@@ -37,6 +38,9 @@ export interface AddToCartProps {
 
   /** The authenticated user (Contact or Customer). Resolved from PropellerProvider when omitted. */
   user?: Contact | Customer | null;
+
+  /** True when a session exists, even before `user` has loaded. Resolved from PropellerProvider when omitted. */
+  isAuthenticated?: boolean;
 
   /** Currency symbol used by the formatPrice helper for the success modal. Resolved from PropellerProvider when omitted; final fallback `'€'`. */
   currency?: string;
@@ -458,9 +462,12 @@ function AddToCart(rawProps: AddToCartProps) {
     return granted.filter((item) => (item.quantity ?? 0) > (seen.get(item.itemId) ?? 0));
   }
 
+  // Signed in, user not loaded, no cart yet: an add now would start an anonymous cart.
+  const userPending = useUserPending(props.isAuthenticated, props.user) && !(props.cartId || cart?.cartId);
+
   // --- main action ---
   async function handleAddToCart(): Promise<void> {
-    if (!props.graphqlClient) return;
+    if (!props.graphqlClient || userPending) return;
     if (props.beforeAddToCart && !props.beforeAddToCart()) return;
 
     // Snapshot before the mutation so the modal can tell which bonus items this
@@ -563,7 +570,8 @@ function AddToCart(rawProps: AddToCartProps) {
           type="button"
           className="propeller-add-to-cart__submit flex-1 min-w-0 basis-full md:basis-auto inline-flex justify-center items-center gap-2 h-10 px-3 sm:px-6 border border-transparent text-sm font-medium rounded-control text-secondary-foreground bg-secondary hover:bg-secondary/80 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           onClick={() => handleAddToCart()}
-          disabled={loading}
+          disabled={loading || userPending}
+          aria-busy={userPending || undefined}
         >
           <svg
             className="propeller-add-to-cart__icon w-[1.1em] h-[1.1em] flex-shrink-0"

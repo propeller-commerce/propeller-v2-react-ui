@@ -76,6 +76,35 @@ address step, then **dropped afterwards** (`graphqlClient.clearAccessToken()`
 and the in-memory `Authorization` header is stripped) so the caller does not
 observe a logged-in state it did not ask for.
 
+### Registering on the server: `onRegisterSubmit`
+
+Creating a company and its addresses needs more rights than a storefront
+key should have. Pass `onRegisterSubmit` (to `useAuth` or `RegisterForm`)
+and both flows hand the form data to your app instead of calling the API
+from the browser:
+
+```tsx
+<RegisterForm
+  onRegisterSubmit={async ({ userType, input, preferredLanguage, autoLogin, sendWelcomeEmail }) => {
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userType, input, preferredLanguage, autoLogin, sendWelcomeEmail }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error ?? 'Registration failed');
+    // The route set the session cookie; load the viewer, or null when not signed in.
+    return body.signedIn ? loadViewer() : null;
+  }}
+  afterRegistration={(user) => { /* user is set only when signed in; no tokens */ }}
+/>
+```
+
+The route runs the registration with a server-side key, signs the account
+in and sets the httpOnly session cookie itself, so no token reaches the
+browser. Without `onRegisterSubmit` the flows run from the browser as
+described above.
+
 ### `getViewer` and tracked attributes
 
 After login, `user.getViewer` fetches the full `Contact`/`Customer`. The
