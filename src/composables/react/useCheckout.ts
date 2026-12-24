@@ -292,16 +292,34 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutReturn {
 
         // An over-limit purchaser sends the cart for authorization instead; checked on the live total.
         const pacCompanyId = companyId ?? (isContact(user) ? user.company?.companyId : undefined);
-        if (!isQuoteMode && findPurchaserPac(user as never, pacCompanyId)) {
-          const current = await cartService.getCart({
-            cartId,
+        const current = await cartService.getCart({
+          cartId,
+          imageSearchFilters: configuration.imageSearchFiltersGrid ?? {},
+          imageVariantFilters: configuration.imageVariantFiltersSmall,
+          language,
+        });
+        if (
+          !isQuoteMode &&
+          findPurchaserPac(user as never, pacCompanyId) &&
+          !isCheckoutAllowed(user as never, pacCompanyId, inclVatCart(current) as never)
+        ) {
+          throw new Error('This order is above your authorization limit; send the cart for authorization instead');
+        }
+
+        // For a cart it already processed the API answers with that same order, also when the address, payment
+        // method or reference has changed since. An order still waiting for its payment (the shopper came back
+        // from the payment page) is therefore not reused: saving a line, quantity unchanged, makes the API
+        // place a new order from the cart as it is now. Once paid, the cart is gone.
+        const line = current?.orderStatus === 'UNFINISHED' ? current.items?.[0] : undefined;
+        if (line) {
+          await cartService.updateCartItem({
+            id: cartId,
+            itemId: line.itemId,
+            input: { quantity: line.quantity },
             imageSearchFilters: configuration.imageSearchFiltersGrid ?? {},
             imageVariantFilters: configuration.imageVariantFiltersSmall,
             language,
           });
-          if (!isCheckoutAllowed(user as never, pacCompanyId, inclVatCart(current) as never)) {
-            throw new Error('This order is above your authorization limit; send the cart for authorization instead');
-          }
         }
 
         if (reference || notes) {

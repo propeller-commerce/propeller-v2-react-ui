@@ -8,6 +8,17 @@ once it reaches 1.0. Until then (the `0.x` line) the public API may change
 between minor versions; breaking changes are called out below and in
 [MIGRATION.md](./MIGRATION.md).
 
+## [0.35.1] - 2026-12-24
+
+### Changed
+- `@propeller-commerce/propeller-v2-core-ui` ^0.13.4: the cart calls of a page run one after the other, so the API
+  no longer refuses them (`CART_CONCURRENT_WRITE_ERROR`).
+
+### Fixed
+- `placeOrder` places a new order when the cart still has an order waiting for its payment, as when a shopper comes
+  back from the payment page and checks out again. The API answered with the first order, which the shop refused
+  ("This operation is not allowed"), and which kept the old address, payment method and reference if those had changed.
+
 ## [0.35.0] - 2026-12-22
 
 ### Added
